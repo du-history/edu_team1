@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>중등 임용고시 2차 과목별 스터디 매칭 (학교 웹메일 OTP 인증)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: { extend: { fontFamily: { sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'] } } }
+        }
+    </script>
+    <style>
+        body { background-color: #f8fafc; color: #1e293b; }
+        @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .toast-enter { animation: slideUp 0.28s ease-out forwards; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-200 selection:text-indigo-950">
+
+    <!-- ==========================================
+         듀얼 본인인증 게이트 (재학생 웹메일 OTP + 졸업생 입장 코드)
+         ========================================== -->
+    <div id="email-gate-screen" class="fixed inset-0 bg-slate-900 z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-7 sm:p-8 shadow-2xl border border-slate-200 space-y-5">
+            <div class="text-center space-y-2">
+                <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-user-check"></i>
+                </div>
+                <span class="inline-block text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">재학생 · 졸업생 듀얼 본인인증</span>
+                <h1 class="text-xl font-extrabold text-slate-900">과목별 스터디 매칭 게시판</h1>
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    재학생은 <strong>대구대 웹메일 OTP</strong>로, 졸업생은 <strong>졸업생 전용 입장 코드</strong>로<br>
+                    본인인증 후 이용하실 수 있습니다. (인증 후 24시간 유지)
+                </p>
+            </div>
+
+            <!-- 인증 방식 전환 탭 -->
+            <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+                <button type="button" id="auth-tab-STUDENT" onclick="switchAuthTab('STUDENT')"
+                    class="py-2 px-3 rounded-lg text-xs font-bold bg-white text-emerald-800 shadow-xs transition">
+                    <i class="fa-solid fa-envelope mr-1"></i> 재학생 (웹메일)
+                </button>
+                <button type="button" id="auth-tab-GRADUATE" onclick="switchAuthTab('GRADUATE')"
+                    class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+                    <i class="fa-solid fa-graduation-cap mr-1"></i> 졸업생 (입장코드)
+                </button>
+            </div>
+
+            <!-- 탭 1: 재학생 웹메일 OTP 인증 -->
+            <div id="auth-panel-STUDENT" class="space-y-3">
+                <div>
+                    <label for="uni-email-input" class="block text-xs font-bold text-slate-700 mb-1">대구대학교 웹메일 주소</label>
+                    <div class="flex gap-2">
+                        <input type="email" id="uni-email-input" placeholder="예: honggildong@daegu.ac.kr"
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-600 outline-none">
+                        <button type="button" id="send-otp-btn" onclick="requestEmailOtp()"
+                            class="shrink-0 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+                            인증번호 발송
+                        </button>
+                    </div>
+                </div>
+
+                <div id="otp-verify-box" class="hidden space-y-3 pt-2 border-t border-slate-100">
+                    <div>
+                        <label for="uni-otp-input" class="block text-xs font-bold text-slate-700 mb-1">메일로 수신된 6자리 인증번호</label>
+                        <input type="text" id="uni-otp-input" maxlength="6" placeholder="숫자 6자리 입력"
+                            class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-center text-base font-extrabold tracking-widest focus:border-emerald-600 outline-none">
+                    </div>
+                    <button type="button" onclick="verifyEmailOtp()"
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm transition">
+                        재학생 인증 완료 및 입장하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 탭 2: 졸업생 전용 입장 코드 인증 -->
+            <div id="auth-panel-GRADUATE" class="hidden space-y-3">
+                <div>
+                    <label for="grad-code-input" class="block text-xs font-bold text-slate-700 mb-1">졸업생 전용 입장 코드</label>
+                    <input type="password" id="grad-code-input" placeholder="졸업생 단톡방 안내 코드 입력 (예: dugrad2027)"
+                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold tracking-wider focus:border-indigo-600 outline-none">
+                    <p class="text-[11px] text-slate-400 mt-1.5">
+                        * 학교 웹메일이 만료된 졸업생은 학과 공지·졸업생 단톡방의 전용 코드로 입장하세요.
+                    </p>
+                </div>
+                <button type="button" onclick="verifyGraduateCode()"
+                    class="w-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-3 rounded-xl text-sm shadow-sm transition">
+                    졸업생 코드 인증 및 입장하기
+                </button>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+                <button onclick="openScriptUrlModal()" class="hover:text-slate-700 underline">Apps Script URL 설정</button>
+                <button onclick="handleAdminButtonClick()" class="hover:text-slate-700 underline">조교 관리자 접속</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 상단 헤더 -->
+    <header class="bg-slate-900 text-white shadow-md">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="bg-indigo-600/30 border border-indigo-400/40 p-3 rounded-xl text-indigo-300 shrink-0">
+                        <i class="fa-solid fa-people-group text-2xl"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs font-semibold tracking-wider bg-indigo-600 text-white px-2.5 py-0.5 rounded-full">사범대학 임용 2차 지원</span>
+                            <span id="verified-email-badge" class="text-[11px] font-medium bg-emerald-950 text-emerald-300 border border-emerald-700 px-2.5 py-0.5 rounded-full">
+                                웹메일 인증됨
+                            </span>
+                        </div>
+                        <h1 class="text-xl sm:text-2xl font-bold tracking-tight mt-1">과목별 임용 2차 스터디 매칭 게시판</h1>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 self-start md:self-auto flex-wrap">
+                    <button onclick="openWriteModal('RECRUIT')"
+                        class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>스터디원 구하기</span>
+                    </button>
+                    <button onclick="openWriteModal('SEEK')"
+                        class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-hand-pointer"></i>
+                        <span>스터디팀 구하기</span>
+                    </button>
+                    <button id="header-admin-btn" onclick="handleAdminButtonClick()"
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs sm:text-sm font-bold px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-shield-halved text-amber-400"></i>
+                        <span id="header-admin-label">관리자 모드</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 관리자 모드 활성 바 -->
+        <div id="admin-toolbar" class="hidden bg-amber-500 text-slate-950 border-b border-amber-600">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-user-shield"></i>
+                    <span>조교 관리자 모드 — 졸업생 코드: <code id="admin-current-grad-code" class="bg-slate-900 text-amber-300 px-2 py-0.5 rounded">확인중</code></span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="openGradCodeChangeModal()" class="bg-slate-900 text-amber-300 text-xs font-bold px-3 py-1.5 rounded-lg">졸업생 코드 변경</button>
+                    <button onclick="cleanupExpiredOrClosedPosts()" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg">만료·마감 정리</button>
+                    <button onclick="openScriptUrlModal()" class="bg-white/90 text-slate-900 text-xs font-bold px-3 py-1.5 rounded-lg">URL 연결</button>
+                    <button onclick="openAdminPwChangeModal()" class="bg-white/90 text-slate-900 text-xs font-bold px-3 py-1.5 rounded-lg">관리자 비번 변경</button>
+                    <button onclick="exitAdminMode()" class="bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">해제</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 구분 탭 -->
+        <div class="bg-white border-b border-slate-200 text-slate-600">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between overflow-x-auto no-scrollbar">
+                <div class="flex space-x-6 sm:space-x-8 shrink-0">
+                    <button id="type-tab-ALL" onclick="setFilterType('ALL')" class="py-3.5 px-1 text-sm sm:text-base font-bold border-b-3 border-indigo-700 text-indigo-800 flex items-center gap-2">
+                        <span>전체 모집글</span>
+                        <span id="count-ALL" class="text-xs bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                    <button id="type-tab-RECRUIT" onclick="setFilterType('RECRUIT')" class="py-3.5 px-1 text-sm sm:text-base font-medium border-b-3 border-transparent hover:text-slate-900 flex items-center gap-2">
+                        <span>스터디원 모집 (팀 → 개인)</span>
+                        <span id="count-RECRUIT" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                    <button id="type-tab-SEEK" onclick="setFilterType('SEEK')" class="py-3.5 px-1 text-sm sm:text-base font-medium border-b-3 border-transparent hover:text-slate-900 flex items-center gap-2">
+                        <span>스터디팀 합류 희망 (개인 → 팀)</span>
+                        <span id="count-SEEK" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+            <i class="fa-solid fa-circle-info text-indigo-700 text-lg mt-0.5 shrink-0"></i>
+            <div class="text-xs sm:text-sm text-slate-700 space-y-1">
+                <p class="font-bold text-indigo-950">대구대학교 웹메일 인증 기반 스터디 매칭 게시판</p>
+                <p class="text-slate-600 text-xs bg-white/80 border border-indigo-100 rounded-lg px-3 py-2 mt-1">
+                    <strong class="text-slate-800">[책임 한계 고지]</strong> 본 게시판은 임용 2차 준비생 간의 스터디 연결 정보 공유를 위한 공간으로, 스터디 구성·운영 과정에서 발생하는 구성원 간 분쟁이나 문제에 대해서는 학과 및 사이트 운영자가 별도의 책임을 지지 않습니다.
+                </p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-4">
+            <div id="subject-chips-container" class="flex flex-wrap gap-2"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-3 border-t border-slate-100 items-center">
+                <div class="sm:col-span-3">
+                    <select id="filter-status" onchange="renderPosts()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white outline-none">
+                        <option value="OPEN">모집중만 보기</option>
+                        <option value="ALL">전체 상태</option>
+                        <option value="CLOSED">모집완료만</option>
+                        <option value="EXPIRED">기한만료만</option>
+                    </select>
+                </div>
+                <div class="sm:col-span-3">
+                    <select id="filter-mode" onchange="renderPosts()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white outline-none">
+                        <option value="ALL">진행 방식 전체</option>
+                        <option value="대면">대면</option>
+                        <option value="비대면">비대면</option>
+                        <option value="병행">병행</option>
+                    </select>
+                </div>
+                <div class="sm:col-span-4 relative">
+                    <input type="text" id="filter-keyword" oninput="renderPosts()" placeholder="지역, 연습 영역, 이름 검색..." class="w-full rounded-xl border border-slate-300 pl-9 pr-4 py-2.5 text-sm outline-none">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3.5 top-3.5"></i>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="cursor-pointer flex items-center justify-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-700">
+                        <input type="checkbox" id="toggle-include-expired" onchange="renderPosts()" class="accent-indigo-600 rounded">
+                        <span>만료 글 포함</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div id="posts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        <div id="empty-posts-box" class="hidden bg-white rounded-2xl border border-slate-200 py-16 px-4 text-center">
+            <h3 class="text-base font-bold text-slate-800">조건에 해당하는 스터디 모집글이 없습니다</h3>
+        </div>
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6 text-xs text-slate-500">
+        <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <p class="font-semibold text-slate-700">중등교사 임용시험 2차 대비 스터디 매칭 플랫폼 (학교 웹메일 OTP 인증)</p>
+            <div class="flex items-center gap-3">
+                <button onclick="logoutEmailSession()" class="text-slate-500 hover:text-slate-900 underline">인증 로그아웃</button>
+                <button onclick="handleAdminButtonClick()" class="text-slate-500 hover:text-slate-900 font-semibold underline">조교 관리자</button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 글 작성 모달 -->
+    <div id="write-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 my-8 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
+                <h3 class="text-lg font-bold text-slate-900">스터디 모집글 등록</h3>
+                <button onclick="closeWriteModal()" class="text-slate-400 hover:text-slate-700 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="post-form" class="space-y-4">
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                    <button type="button" id="form-type-RECRUIT" onclick="switchFormType('RECRUIT')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-800 shadow-xs">스터디원 구하기 (팀장)</button>
+                    <button type="button" id="form-type-SEEK" onclick="switchFormType('SEEK')" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600">스터디팀 구하기 (개인)</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">과목 선택 *</label>
+                        <select id="post-subject" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">응시 지역 *</label>
+                        <input type="text" id="post-region" placeholder="예: 경북, 대구, 경기" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">모집 제목 *</label>
+                    <input type="text" id="post-title" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div id="recruit-count-wrapper">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">모집 인원 *</label>
+                        <input type="number" id="post-needed-count" min="1" max="10" value="1" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">진행 방식 *</label>
+                        <select id="post-mode" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white outline-none">
+                            <option value="대면">대면</option>
+                            <option value="비대면">비대면</option>
+                            <option value="병행">병행</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">게시 기한 *</label>
+                        <input type="date" id="post-expire-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white outline-none">
+                    </div>
+                </div>
+                <div>
+                    <span class="block text-xs font-bold text-slate-700 mb-1.5">희망 연습 영역</span>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs"><input type="checkbox" name="post-focus" value="수업실연" checked class="accent-indigo-600"> 수업실연</label>
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs"><input type="checkbox" name="post-focus" value="심층면접" checked class="accent-indigo-600"> 심층면접</label>
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs"><input type="checkbox" name="post-focus" value="지도안작성" class="accent-indigo-600"> 지도안 작성</label>
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs"><input type="checkbox" name="post-focus" value="실기/실험" class="accent-indigo-600"> 실기·실험</label>
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs"><input type="checkbox" name="post-focus" value="기타" class="accent-indigo-600"> 기타</label>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">상세 내용 *</label>
+                    <textarea id="post-content" rows="3" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">연락 수단(오픈채팅, 카톡 ID, 연락처) *</label>
+                    <input type="text" id="post-contact" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">이름 *</label>
+                        <input type="text" id="post-author" placeholder="예: 홍길동" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">신분 구분</label>
+                        <select id="post-author-type" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white outline-none">
+                            <option value="재학생(4학년)">재학생(4학년)</option>
+                            <option value="졸업생">졸업생</option>
+                            <option value="혼합팀">재학생+졸업생 팀</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">마감·삭제 비밀번호 *</label>
+                        <input type="password" id="post-pin" placeholder="숫자 4자리" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none">
+                    </div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs text-slate-600">
+                    <p class="font-bold text-slate-800">[필수] 개인정보 수집·이용 및 면책 안내</p>
+                    <p class="text-[11px]">수집 항목(이름, 신분, 연락 수단)은 스터디 매칭에만 이용되며 마감·만료 시 자동 비공개됩니다. 당사자 간 분쟁에 대해서는 책임을 지지 않습니다.</p>
+                    <label class="cursor-pointer flex items-start gap-2 pt-1.5 border-t border-slate-200 font-bold text-slate-800">
+                        <input type="checkbox" id="post-privacy-agree" required class="accent-indigo-600 mt-0.5">
+                        <span>위 안내를 확인하였으며 이에 동의합니다. *</span>
+                    </label>
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeWriteModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100">취소</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-indigo-700">등록하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 상세 / PIN / 관리자 / URL 모달 -->
+    <div id="detail-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200"><div id="detail-modal-body"></div></div>
+    </div>
+    <div id="pin-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+            <h3 class="text-base font-bold text-slate-900 mb-3">작성자 비밀번호 확인</h3>
+            <input type="password" id="pin-verify-input" placeholder="비밀번호 입력" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm mb-4 outline-none">
+            <div class="flex justify-end gap-2">
+                <button onclick="closePinModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100">취소</button>
+                <button onclick="confirmPinAction()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-slate-900">확인</button>
+            </div>
+        </div>
+    </div>
+    <div id="admin-login-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+            <h3 class="text-base font-bold text-slate-900 mb-1">조교 관리자 인증</h3>
+            <p class="text-xs text-slate-500 mb-3">관리자 비밀번호를 입력하세요 (초기: 1234)</p>
+            <input type="password" id="admin-login-input" placeholder="관리자 비밀번호" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm mb-4 outline-none">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeAdminLoginModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100">취소</button>
+                <button onclick="verifyAdminLogin()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-slate-900">접속</button>
+            </div>
+        </div>
+    </div>
+    <div id="admin-pw-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+            <h3 class="text-base font-bold text-slate-900 mb-3">관리자 비밀번호 변경</h3>
+            <input type="password" id="new-admin-pw-input" placeholder="새 비밀번호 (4자 이상)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm mb-4 outline-none">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeAdminPwChangeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100">취소</button>
+                <button onclick="saveNewAdminPw()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-700">저장</button>
+            </div>
+        </div>
+    </div>
+    <div id="grad-code-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+            <h3 class="text-base font-bold text-slate-900 mb-1">졸업생 전용 입장 코드 변경</h3>
+            <p class="text-xs text-slate-500 mb-3">졸업생 인증 탭에서 사용할 입장 코드를 변경합니다.</p>
+            <input type="text" id="new-grad-code-input" placeholder="새 졸업생 코드 (4자 이상)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm mb-4 outline-none">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeGradCodeChangeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100">취소</button>
+                <button onclick="saveNewGradCode()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-slate-900">저장</button>
+            </div>
+        </div>
+    </div>
+    <div id="script-url-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+            <h3 class="text-base font-bold text-slate-900 mb-2">Google Apps Script 웹 앱 URL 연결</h3>
+            <input type="url" id="script-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full font-mono text-xs rounded-xl border border-slate-300 px-3.5 py-2.5 mb-4 outline-none">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeScriptUrlModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100">닫기</button>
+                <button onclick="saveScriptUrl()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-700">연결</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <script>
+        // 배포한 Code_emailotp.gs 웹 앱 URL을 아래 따옴표 안에 붙여넣으세요
+        const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwBaHWTXonK2AKzbI3szW5AiF1UHDLwJyg1KDGaKnrs_BVa9TyY_KQ5A3dIQzJC3TPtyg/exec";
+
+        const SUBJECTS = [
+            '역사', '국어', '영어', '수학', '일반사회', '지리', '윤리',
+            '물리', '화학', '생물', '지구과학', '체육', '음악', '미술',
+            '중등특수', '유아특수', '초등특수', '유아교육', '보건/영양/사서', '기타과목'
+        ];
+
+        const SCRIPT_URL_KEY = 'imyoung_study_otp_url_v1';
+        const SESSION_TOKEN_KEY = 'imyoung_study_otp_token_v1';
+        const SESSION_EMAIL_KEY = 'imyoung_study_otp_email_v1';
+        const DEFAULT_LOCAL_ADMIN_PW = '1234';
+
+        let state = {
+            posts: [],
+            filterType: 'ALL',
+            filterSubject: 'ALL',
+            formType: 'RECRUIT',
+            isAdmin: false,
+            verifiedAdminPw: null,
+            sessionToken: null,
+            verifiedEmail: null,
+            pendingPinAction: null
+        };
+
+        function getAppsScriptUrl() {
+            return (localStorage.getItem(SCRIPT_URL_KEY) || DEFAULT_APPS_SCRIPT_URL || '').trim();
+        }
+        function isServerConnected() {
+            return getAppsScriptUrl().startsWith('https://script.google.com/');
+        }
+
+        async function callAppsScript(method, payload = null) {
+            const url = getAppsScriptUrl();
+            if (!url) throw new Error('Apps Script URL이 설정되지 않았습니다.');
+            if (method === 'GET') {
+                const sep = url.includes('?') ? '&' : '?';
+                const action = (payload && payload.action) || 'list';
+                const token = encodeURIComponent(state.sessionToken || '');
+                const idParam = (payload && payload.id) ? `&id=${encodeURIComponent(payload.id)}` : '';
+                const res = await fetch(`${url}${sep}action=${encodeURIComponent(action)}&token=${token}${idParam}&t=${Date.now()}`, {
+                    method: 'GET', redirect: 'follow'
+                });
+                return await res.json();
+            } else {
+                const res = await fetch(url, {
+                    method: 'POST', redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ ...payload, token: state.sessionToken })
+                });
+                return await res.json();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            populateSubjectSelect();
+            renderSubjectChips();
+
+            const savedToken = localStorage.getItem(SESSION_TOKEN_KEY);
+            const savedEmail = localStorage.getItem(SESSION_EMAIL_KEY);
+            if (savedToken && isServerConnected()) {
+                state.sessionToken = savedToken;
+                state.verifiedEmail = savedEmail;
+                await syncPostsFromServer(true);
+            }
+        });
+
+        async function requestEmailOtp() {
+            const email = document.getElementById('uni-email-input').value.trim().toLowerCase();
+            if (!email.endsWith('@daegu.ac.kr')) {
+                showToast('대구대학교 웹메일(@daegu.ac.kr) 주소만 입력 가능합니다.', 'error');
+                return;
+            }
+            if (!isServerConnected()) {
+                showToast('먼저 하단 [Apps Script URL 설정]에서 배포된 웹 앱 URL을 연결해주세요.', 'error');
+                return;
+            }
+            const btn = document.getElementById('send-otp-btn');
+            btn.disabled = true;
+            btn.textContent = '발송 중...';
+            try {
+                const res = await callAppsScript('POST', { action: 'sendOtp', email });
+                if (res && res.ok) {
+                    document.getElementById('otp-verify-box').classList.remove('hidden');
+                    showToast(res.message || '인증번호가 발송되었습니다. 웹메일함을 확인하세요.', 'success');
+                } else {
+                    showToast((res && res.error) || '발송 실패', 'error');
+                }
+            } catch (err) {
+                showToast('서버 통신 오류가 발생했습니다.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '인증번호 발송';
+            }
+        }
+
+        async function verifyEmailOtp() {
+            const email = document.getElementById('uni-email-input').value.trim().toLowerCase();
+            const otp = document.getElementById('uni-otp-input').value.trim();
+            if (otp.length !== 6) {
+                showToast('6자리 인증번호를 정확히 입력하세요.', 'error');
+                return;
+            }
+            try {
+                const res = await callAppsScript('POST', { action: 'verifyOtp', email, otp });
+                if (res && res.ok && res.token) {
+                    state.sessionToken = res.token;
+                    state.verifiedEmail = res.email;
+                    localStorage.setItem(SESSION_TOKEN_KEY, res.token);
+                    localStorage.setItem(SESSION_EMAIL_KEY, res.email);
+                    document.getElementById('email-gate-screen').classList.add('hidden');
+                    document.getElementById('verified-email-badge').textContent = `${res.email} 인증됨`;
+                    await syncPostsFromServer(true);
+                    showToast('학교 웹메일 본인인증이 완료되었습니다!', 'success');
+                } else {
+                    showToast((res && res.error) || '인증번호 확인 실패', 'error');
+                }
+            } catch (err) {
+                showToast('인증 요청 중 오류가 발생했습니다.', 'error');
+            }
+        }
+
+        function switchAuthTab(tab) {
+            const sBtn = document.getElementById('auth-tab-STUDENT');
+            const gBtn = document.getElementById('auth-tab-GRADUATE');
+            const sPanel = document.getElementById('auth-panel-STUDENT');
+            const gPanel = document.getElementById('auth-panel-GRADUATE');
+            if (tab === 'STUDENT') {
+                sBtn.className = "py-2 px-3 rounded-lg text-xs font-bold bg-white text-emerald-800 shadow-xs transition";
+                gBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition";
+                sPanel.classList.remove('hidden');
+                gPanel.classList.add('hidden');
+            } else {
+                gBtn.className = "py-2 px-3 rounded-lg text-xs font-bold bg-white text-indigo-800 shadow-xs transition";
+                sBtn.className = "py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition";
+                gPanel.classList.remove('hidden');
+                sPanel.classList.add('hidden');
+            }
+        }
+
+        async function verifyGraduateCode() {
+            const gradCode = document.getElementById('grad-code-input').value.trim();
+            if (!gradCode) {
+                showToast('졸업생 전용 입장 코드를 입력하세요.', 'error');
+                return;
+            }
+            if (!isServerConnected()) {
+                showToast('먼저 하단 [Apps Script URL 설정]에서 배포된 웹 앱 URL을 연결해주세요.', 'error');
+                return;
+            }
+            try {
+                const res = await callAppsScript('POST', { action: 'verifyGraduateCode', gradCode });
+                if (res && res.ok && res.token) {
+                    state.sessionToken = res.token;
+                    state.verifiedEmail = '졸업생 코드 인증';
+                    localStorage.setItem(SESSION_TOKEN_KEY, res.token);
+                    localStorage.setItem(SESSION_EMAIL_KEY, '졸업생 코드 인증');
+                    document.getElementById('email-gate-screen').classList.add('hidden');
+                    document.getElementById('verified-email-badge').textContent = '졸업생 코드 인증됨';
+                    await syncPostsFromServer(true);
+                    showToast('졸업생 입장 코드 인증이 완료되었습니다!', 'success');
+                } else {
+                    showToast((res && res.error) || '졸업생 입장 코드가 일치하지 않습니다.', 'error');
+                }
+            } catch (err) {
+                showToast('인증 요청 중 오류가 발생했습니다.', 'error');
+            }
+        }
+
+        function logoutEmailSession() {
+            state.sessionToken = null;
+            state.verifiedEmail = null;
+            localStorage.removeItem(SESSION_TOKEN_KEY);
+            localStorage.removeItem(SESSION_EMAIL_KEY);
+            document.getElementById('email-gate-screen').classList.remove('hidden');
+            showToast('로그아웃되었습니다.', 'info');
+        }
+
+        async function syncPostsFromServer(silent = false) {
+            if (!isServerConnected()) return;
+            const data = await callAppsScript('GET', { action: 'list' });
+            if (data && data.ok) {
+                document.getElementById('email-gate-screen').classList.add('hidden');
+                if (data.email) {
+                    const label = data.email === 'graduate@verified' ? '졸업생 코드 인증됨' : `${data.email} 인증됨`;
+                    document.getElementById('verified-email-badge').textContent = label;
+                }
+                state.posts = data.posts || [];
+                renderSubjectChips();
+                renderPosts();
+            } else if (data && data.unauthorized && !state.isAdmin) {
+                logoutEmailSession();
+                if (!silent) showToast('인증 세션이 만료되어 재인증이 필요합니다.', 'error');
+            }
+        }
+
+        function getTodayStr() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        }
+        function getDefaultExpireDateStr(daysAhead = 14) {
+            const d = new Date();
+            d.setDate(d.getDate() + daysAhead);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function isPostExpired(post) { return post && post.expireDate && post.expireDate < getTodayStr(); }
+        function getEffectiveStatus(post) {
+            if (post.status === 'CLOSED') return 'CLOSED';
+            if (isPostExpired(post)) return 'EXPIRED';
+            return 'OPEN';
+        }
+        function populateSubjectSelect() {
+            document.getElementById('post-subject').innerHTML = SUBJECTS.map(s => `<option value="${s}">${s}</option>`).join('');
+        }
+        function setFilterType(type) {
+            state.filterType = type;
+            ['ALL', 'RECRUIT', 'SEEK'].forEach(t => {
+                const btn = document.getElementById(`type-tab-${t}`);
+                btn.className = t === type
+                    ? "py-3.5 px-1 text-sm sm:text-base font-bold border-b-3 border-indigo-700 text-indigo-800 flex items-center gap-2"
+                    : "py-3.5 px-1 text-sm sm:text-base font-medium border-b-3 border-transparent text-slate-500 hover:text-slate-900 flex items-center gap-2";
+            });
+            renderPosts();
+        }
+        function setFilterSubject(subj) { state.filterSubject = subj; renderSubjectChips(); renderPosts(); }
+
+        function renderSubjectChips() {
+            const container = document.getElementById('subject-chips-container');
+            const allCount = state.posts.filter(p => getEffectiveStatus(p) === 'OPEN').length;
+            const allChip = `<button onclick="setFilterSubject('ALL')" class="px-3 py-1.5 rounded-full text-xs font-bold border ${state.filterSubject === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}">전체 과목 (${allCount})</button>`;
+            const chips = SUBJECTS.map(subj => {
+                const count = state.posts.filter(p => p.subject === subj && getEffectiveStatus(p) === 'OPEN').length;
+                const isSel = state.filterSubject === subj;
+                return `<button onclick="setFilterSubject('${subj}')" class="px-3 py-1.5 rounded-full text-xs font-semibold border ${isSel ? 'bg-indigo-700 text-white border-indigo-700' : count > 0 ? 'bg-white text-slate-800 border-slate-300' : 'bg-slate-50 text-slate-400 border-slate-200'}">${subj}${count > 0 ? ` ${count}` : ''}</button>`;
+            }).join('');
+            container.innerHTML = allChip + chips;
+        }
+
+        function renderPosts() {
+            document.getElementById('count-ALL').textContent = state.posts.length;
+            document.getElementById('count-RECRUIT').textContent = state.posts.filter(p => p.type === 'RECRUIT').length;
+            document.getElementById('count-SEEK').textContent = state.posts.filter(p => p.type === 'SEEK').length;
+
+            const statusFilter = document.getElementById('filter-status').value;
+            const modeFilter = document.getElementById('filter-mode').value;
+            const keyword = document.getElementById('filter-keyword').value.trim().toLowerCase();
+            const includeExpired = document.getElementById('toggle-include-expired').checked;
+
+            const filtered = state.posts.filter(post => {
+                if (state.filterType !== 'ALL' && post.type !== state.filterType) return false;
+                if (state.filterSubject !== 'ALL' && post.subject !== state.filterSubject) return false;
+                if (modeFilter !== 'ALL' && post.mode !== modeFilter) return false;
+                const eff = getEffectiveStatus(post);
+                if (statusFilter === 'OPEN' && eff !== 'OPEN' && !(includeExpired && eff === 'EXPIRED')) return false;
+                if (statusFilter === 'CLOSED' && eff !== 'CLOSED') return false;
+                if (statusFilter === 'EXPIRED' && eff !== 'EXPIRED') return false;
+                if (statusFilter === 'ALL' && !includeExpired && !state.isAdmin && eff === 'EXPIRED') return false;
+                if (keyword) {
+                    const hay = `${post.subject} ${post.region} ${post.title} ${post.content} ${post.author} ${(post.focusList || []).join(' ')}`.toLowerCase();
+                    if (!hay.includes(keyword)) return false;
+                }
+                return true;
+            });
+
+            const grid = document.getElementById('posts-grid');
+            const emptyBox = document.getElementById('empty-posts-box');
+            if (filtered.length === 0) { grid.innerHTML = ''; emptyBox.classList.remove('hidden'); return; }
+            emptyBox.classList.add('hidden');
+
+            grid.innerHTML = filtered.map(post => {
+                const isRecruit = post.type === 'RECRUIT';
+                const eff = getEffectiveStatus(post);
+                const typeBadge = isRecruit
+                    ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800">스터디원 구함 (${post.neededCount || 1}명)</span>`
+                    : `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">스터디팀 구함</span>`;
+                const statusBadge = eff === 'CLOSED'
+                    ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-600">모집완료</span>`
+                    : eff === 'EXPIRED'
+                        ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">기한만료</span>`
+                        : `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">모집중</span>`;
+
+                const adminBtns = state.isAdmin
+                    ? `<button onclick="adminForceToggleStatus('${post.id}')" class="text-xs font-bold bg-amber-100 text-amber-900 px-2.5 py-1.5 rounded-lg">${eff === 'CLOSED' ? '재오픈' : '마감'}</button>
+                       <button onclick="adminForceDelete('${post.id}')" class="text-xs font-bold bg-rose-100 text-rose-700 px-2.5 py-1.5 rounded-lg">삭제</button>`
+                    : `<button onclick="requestPinAction('${post.id}', 'TOGGLE_STATUS')" class="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-1.5 rounded-lg">${post.status === 'CLOSED' ? '재오픈' : '마감'}</button>`;
+
+                return `
+                    <article class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between ${eff !== 'OPEN' ? 'opacity-75' : 'hover:border-indigo-300 hover:shadow-md'} transition">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-xs font-extrabold bg-slate-900 text-white px-2.5 py-0.5 rounded-md">${post.subject}</span>
+                                    ${typeBadge}
+                                </div>
+                                ${statusBadge}
+                            </div>
+                            <h3 onclick="openDetailModal('${post.id}')" class="cursor-pointer font-bold text-slate-900 text-base hover:text-indigo-700">${escapeHTML(post.title)}</h3>
+                            <div class="text-xs text-slate-500 mt-2 flex flex-wrap gap-2">
+                                <span>📍 ${escapeHTML(post.region)}</span>
+                                <span>💻 ${escapeHTML(post.mode)}</span>
+                                ${post.expireDate ? `<span>📅 ~${escapeHTML(post.expireDate)}</span>` : ''}
+                            </div>
+                            <p class="text-xs text-slate-600 mt-3 line-clamp-3 bg-slate-50 rounded-xl p-3 border border-slate-100">${escapeHTML(post.content)}</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-800">${escapeHTML(post.author)} <span class="font-normal text-slate-400">${escapeHTML(post.authorType || '')}</span></span>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="openDetailModal('${post.id}')" class="text-xs font-bold bg-indigo-50 text-indigo-800 px-3 py-1.5 rounded-lg">연락처 보기</button>
+                                ${adminBtns}
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function openWriteModal(defaultType = 'RECRUIT') {
+            switchFormType(defaultType);
+            document.getElementById('post-region').value = '';
+            document.getElementById('post-title').value = '';
+            document.getElementById('post-needed-count').value = '1';
+            document.getElementById('post-expire-date').min = getTodayStr();
+            document.getElementById('post-expire-date').value = getDefaultExpireDateStr(14);
+            document.getElementById('post-content').value = '';
+            document.getElementById('post-contact').value = '';
+            document.getElementById('post-author').value = '';
+            document.getElementById('post-pin').value = '';
+            document.getElementById('post-privacy-agree').checked = false;
+            document.getElementById('write-modal').classList.remove('hidden');
+            document.getElementById('write-modal').classList.add('flex');
+        }
+        function closeWriteModal() { document.getElementById('write-modal').classList.add('hidden'); document.getElementById('write-modal').classList.remove('flex'); }
+        function switchFormType(type) {
+            state.formType = type;
+            const rBtn = document.getElementById('form-type-RECRUIT');
+            const sBtn = document.getElementById('form-type-SEEK');
+            const countWrap = document.getElementById('recruit-count-wrapper');
+            if (type === 'RECRUIT') {
+                rBtn.className = "py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-800 shadow-xs";
+                sBtn.className = "py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600";
+                countWrap.classList.remove('hidden');
+            } else {
+                sBtn.className = "py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-white text-emerald-800 shadow-xs";
+                rBtn.className = "py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600";
+                countWrap.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('post-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newPost = {
+                id: `STD-${Date.now().toString().slice(-6)}`,
+                type: state.formType,
+                subject: document.getElementById('post-subject').value,
+                region: document.getElementById('post-region').value.trim(),
+                title: document.getElementById('post-title').value.trim(),
+                neededCount: state.formType === 'RECRUIT' ? (parseInt(document.getElementById('post-needed-count').value, 10) || 1) : 1,
+                mode: document.getElementById('post-mode').value,
+                expireDate: document.getElementById('post-expire-date').value,
+                focusList: Array.from(document.querySelectorAll('input[name="post-focus"]:checked')).map(n => n.value),
+                content: document.getElementById('post-content').value.trim(),
+                contact: document.getElementById('post-contact').value.trim(),
+                author: document.getElementById('post-author').value.trim(),
+                authorType: document.getElementById('post-author-type').value,
+                pin: document.getElementById('post-pin').value.trim(),
+                status: 'OPEN',
+                createdAt: getTodayStr()
+            };
+            const res = await callAppsScript('POST', { action: 'create', post: newPost });
+            if (!res || !res.ok) { showToast((res && res.error) || '등록 실패', 'error'); return; }
+            closeWriteModal();
+            await syncPostsFromServer(true);
+            showToast('모집글이 등록되었습니다!', 'success');
+        });
+
+        async function openDetailModal(id) {
+            const post = state.posts.find(p => p.id === id);
+            if (!post) return;
+            const eff = getEffectiveStatus(post);
+            const isInactive = eff !== 'OPEN';
+            document.getElementById('detail-modal-body').innerHTML = `
+                <div class="flex items-start justify-between pb-3 border-b border-slate-100">
+                    <span class="text-xs font-extrabold bg-slate-900 text-white px-2.5 py-0.5 rounded-md">${post.subject}</span>
+                    <button onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 mt-3">${escapeHTML(post.title)}</h3>
+                <p class="text-xs text-slate-500 mt-1">이름: ${escapeHTML(post.author)} · 지역: ${escapeHTML(post.region)} · 기한: ~${escapeHTML(post.expireDate)}</p>
+                <div class="mt-3 bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm text-slate-700 whitespace-pre-line">${escapeHTML(post.content)}</div>
+                <div class="mt-3 bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+                    <span class="text-xs font-bold text-indigo-900 block mb-1">연락 수단(오픈채팅, 카톡 ID, 연락처)</span>
+                    <div id="detail-contact-box" class="text-xs font-bold text-slate-800">${isInactive ? '비공개 처리되었습니다.' : '서버에서 연락처 확인 중...'}</div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex justify-between">
+                    <button onclick="closeDetailModal(); requestPinAction('${post.id}', 'DELETE')" class="text-xs font-bold px-3 py-2 rounded-xl bg-rose-50 text-rose-600">삭제</button>
+                    <button onclick="closeDetailModal()" class="text-xs font-bold px-4 py-2 rounded-xl bg-slate-900 text-white">닫기</button>
+                </div>
+            `;
+            document.getElementById('detail-modal').classList.remove('hidden');
+            document.getElementById('detail-modal').classList.add('flex');
+
+            if (!isInactive) {
+                const res = await callAppsScript('GET', { action: 'getContact', id: post.id });
+                const box = document.getElementById('detail-contact-box');
+                if (box) box.textContent = (res && res.ok) ? res.contact : ((res && res.error) || '조회 실패');
+            }
+        }
+        function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); document.getElementById('detail-modal').classList.remove('flex'); }
+
+        function handleAdminButtonClick() {
+            if (state.isAdmin) { exitAdminMode(); return; }
+            document.getElementById('admin-login-input').value = '';
+            document.getElementById('admin-login-modal').classList.remove('hidden');
+            document.getElementById('admin-login-modal').classList.add('flex');
+        }
+        function closeAdminLoginModal() { document.getElementById('admin-login-modal').classList.add('hidden'); document.getElementById('admin-login-modal').classList.remove('flex'); }
+
+        async function verifyAdminLogin() {
+            const entered = document.getElementById('admin-login-input').value.trim();
+            if (isServerConnected()) {
+                const res = await callAppsScript('POST', { action: 'verifyAdmin', adminPw: entered });
+                if (res && res.ok) {
+                    state.isAdmin = true;
+                    state.verifiedAdminPw = entered;
+                    document.getElementById('email-gate-screen').classList.add('hidden');
+                    document.getElementById('admin-current-grad-code').textContent = res.gradCode || '확인됨';
+                    closeAdminLoginModal();
+                    document.getElementById('admin-toolbar').classList.remove('hidden');
+                    showToast('조교 관리자 모드로 인증되었습니다.', 'success');
+                } else {
+                    showToast((res && res.error) || '비밀번호 오류', 'error');
+                }
+            }
+        }
+        function exitAdminMode() {
+            state.isAdmin = false;
+            state.verifiedAdminPw = null;
+            document.getElementById('admin-toolbar').classList.add('hidden');
+            if (!state.sessionToken) document.getElementById('email-gate-screen').classList.remove('hidden');
+            renderPosts();
+        }
+        function openAdminPwChangeModal() { document.getElementById('admin-pw-modal').classList.remove('hidden'); document.getElementById('admin-pw-modal').classList.add('flex'); }
+        function closeAdminPwChangeModal() { document.getElementById('admin-pw-modal').classList.add('hidden'); document.getElementById('admin-pw-modal').classList.remove('flex'); }
+        async function saveNewAdminPw() {
+            const nextPw = document.getElementById('new-admin-pw-input').value.trim();
+            if (nextPw.length < 4) return;
+            const res = await callAppsScript('POST', { action: 'changeAdminPassword', adminPw: state.verifiedAdminPw, newAdminPw: nextPw });
+            if (res && res.ok) { state.verifiedAdminPw = nextPw; closeAdminPwChangeModal(); showToast('관리자 비밀번호가 변경되었습니다.', 'success'); }
+        }
+        function openGradCodeChangeModal() {
+            document.getElementById('new-grad-code-input').value = '';
+            document.getElementById('grad-code-modal').classList.remove('hidden');
+            document.getElementById('grad-code-modal').classList.add('flex');
+        }
+        function closeGradCodeChangeModal() {
+            document.getElementById('grad-code-modal').classList.add('hidden');
+            document.getElementById('grad-code-modal').classList.remove('flex');
+        }
+        async function saveNewGradCode() {
+            const nextCode = document.getElementById('new-grad-code-input').value.trim();
+            if (nextCode.length < 4) { showToast('4자 이상 입력하세요.', 'error'); return; }
+            const res = await callAppsScript('POST', { action: 'changeGradCode', adminPw: state.verifiedAdminPw, newGradCode: nextCode });
+            if (res && res.ok) {
+                document.getElementById('admin-current-grad-code').textContent = nextCode;
+                closeGradCodeChangeModal();
+                showToast(`졸업생 입장 코드가 [${nextCode}]로 변경되었습니다.`, 'success');
+            }
+        }
+        function openScriptUrlModal() {
+            document.getElementById('script-url-input').value = getAppsScriptUrl();
+            document.getElementById('script-url-modal').classList.remove('hidden');
+            document.getElementById('script-url-modal').classList.add('flex');
+        }
+        function closeScriptUrlModal() { document.getElementById('script-url-modal').classList.add('hidden'); document.getElementById('script-url-modal').classList.remove('flex'); }
+        function saveScriptUrl() {
+            const url = document.getElementById('script-url-input').value.trim();
+            if (url.startsWith('https://script.google.com/')) {
+                localStorage.setItem(SCRIPT_URL_KEY, url);
+                closeScriptUrlModal();
+                showToast('Apps Script URL이 연결되었습니다.', 'success');
+            }
+        }
+        async function adminForceToggleStatus(id) {
+            const post = state.posts.find(p => p.id === id);
+            if (!post) return;
+            const nextStatus = getEffectiveStatus(post) === 'CLOSED' ? 'OPEN' : 'CLOSED';
+            await callAppsScript('POST', { action: 'adminToggleStatus', adminPw: state.verifiedAdminPw, id, nextStatus });
+            await syncPostsFromServer(true);
+        }
+        async function adminForceDelete(id) {
+            await callAppsScript('POST', { action: 'adminDelete', adminPw: state.verifiedAdminPw, id });
+            await syncPostsFromServer(true);
+        }
+        async function cleanupExpiredOrClosedPosts() {
+            const targets = state.posts.filter(p => getEffectiveStatus(p) !== 'OPEN');
+            if (targets.length === 0) return;
+            await callAppsScript('POST', { action: 'adminCleanup', adminPw: state.verifiedAdminPw, targetIds: targets.map(t => t.id) });
+            await syncPostsFromServer(true);
+        }
+        function requestPinAction(id, action) {
+            state.pendingPinAction = { id, action };
+            document.getElementById('pin-verify-input').value = '';
+            document.getElementById('pin-modal').classList.remove('hidden');
+            document.getElementById('pin-modal').classList.add('flex');
+        }
+        function closePinModal() { document.getElementById('pin-modal').classList.add('hidden'); document.getElementById('pin-modal').classList.remove('flex'); }
+        async function confirmPinAction() {
+            if (!state.pendingPinAction) return;
+            const { id, action } = state.pendingPinAction;
+            const pin = document.getElementById('pin-verify-input').value.trim();
+            const act = action === 'DELETE' ? 'deleteByPin' : 'toggleStatusByPin';
+            const res = await callAppsScript('POST', { action: act, id, pin });
+            if (res && res.ok) { closePinModal(); await syncPostsFromServer(true); showToast('처리되었습니다.', 'success'); }
+            else showToast((res && res.error) || '비밀번호 오류', 'error');
+        }
+        function escapeHTML(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        function showToast(msg, type = 'info') {
+            const c = document.getElementById('toast-container');
+            const t = document.createElement('div');
+            t.className = `toast-enter pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white ${type === 'error' ? 'bg-rose-800' : type === 'success' ? 'bg-emerald-800' : 'bg-slate-900'}`;
+            t.textContent = msg;
+            c.appendChild(t);
+            setTimeout(() => t.remove(), 3000);
+        }
+    </script>
+</body>
+</html>
